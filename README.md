@@ -5,10 +5,9 @@ in GitHub pull requests. Clicking it fetches the file at the PR's head commit an
 renders it inline with Kong's spec renderer, right where the diff is. Click again
 to toggle back to **View diff**.
 
-By default the rendered view is **changes-only**: it diffs the PR head against
-the base version of the file and shows just the endpoints and schemas that were
-added or updated, with small added/updated/removed icons and a summary panel
-(including removed items). A **Full spec** toggle shows everything.
+The rendered view is **changes-only**: it diffs the PR head against the base
+version of the file and shows just the endpoints and schemas that were added or
+updated, with a small added/updated icon next to each one.
 
 ## Install
 
