@@ -4,3 +4,8 @@ import { cpSync, copyFileSync, rmSync } from 'node:fs';
 copyFileSync('dist/viewer.html', 'viewer.html');
 rmSync('assets', { recursive: true, force: true });
 cpSync('dist/assets', 'assets', { recursive: true });
+
+// Also make dist/ a complete loadable extension (handy alongside the repo root).
+for (const file of ['manifest.json', 'background.js', 'content.js', 'content.css']) {
+  copyFileSync(file, `dist/${file}`);
+}
