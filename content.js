@@ -1,0 +1,315 @@
+// Spec Peek content script.
+// Finds OpenAPI/Swagger files in a PR's diff and adds a "View rendered" button
+// next to the "Viewed" control. GitHub's DOM changes often, so every selector
+// lives in findFileHeaders() and is written to degrade gracefully.
+
+(() => {
+  const BTN_CLASS = 'specpeek-btn';
+  const PR_RE = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/(files|changes|commits)(?:\/([^?#]*))?)?/;
+  const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+  const PATH_RE = /^[^\s]+\.(ya?ml|json)$/i;
+
+  // Which files get a button. Edit to match your repos' conventions.
+  function isSpecPath(path) {
+    const base = path.split('/').pop() || '';
+    return /\.(ya?ml|json)$/i.test(base) && /(openapi|swagger)/i.test(base);
+  }
+
+  function prContext() {
+    const m = location.pathname.match(PR_RE);
+    if (!m) return null;
+    return { owner: m[1], repo: m[2], number: m[3], tab: m[4] || '', rest: m[5] || '' };
+  }
+
+  const clean = (s) => (s || '').replace(BIDI_MARKS, '').trim();
+
+  // ---------- Finding file headers ----------
+
+  // Returns [{ header, path, anchor }] where the button is inserted before `anchor`.
+  function findFileHeaders() {
+    const found = [];
+    const seen = new Set();
+
+    // Classic diff view: <div class="file-header" data-path="...">
+    document.querySelectorAll('.file-header[data-path]').forEach((header) => {
+      const path = clean(header.getAttribute('data-path'));
+      const actions = header.querySelector('.file-actions');
+      const viewed = findViewedControl(header);
+      const anchor = viewed || actions?.firstElementChild;
+      if (path && anchor && !seen.has(header)) {
+        seen.add(header);
+        found.push({ header, path, anchor });
+      }
+    });
+
+    // New "Files changed" experience (React): anchor on the "Viewed" control,
+    // then climb to the smallest ancestor that also contains the file path.
+    document.querySelectorAll('button, label').forEach((el) => {
+      if (clean(el.textContent) !== 'Viewed') return;
+      let node = el.parentElement;
+      for (let i = 0; node && i < 10; i += 1, node = node.parentElement) {
+        if (countViewed(node) > 1) break; // climbed into a multi-file container
+        const path = findPathIn(node);
+        if (path) {
+          if (!seen.has(node)) {
+            seen.add(node);
+            found.push({ header: node, path, anchor: el });
+          }
+          break;
+        }
+      }
+    });
+
+    return found;
+  }
+
+  // The diff body that belongs to the file header containing `btn`: the first
+  // following sibling found while climbing out of the header (GitHub's markup
+  // puts the diff in a sibling of the header wrapper). Returns null if absent.
+  function findDiffBody(btn) {
+    let node = btn.parentElement;
+    for (let i = 0; node && i < 8; i += 1, node = node.parentElement) {
+      if (node.classList?.contains('file-header')) {
+        return node.parentElement?.querySelector('.js-file-content, .data') || null;
+      }
+      const next = node.nextElementSibling;
+      if (next && !next.classList.contains(BTN_CLASS) && next.tagName === 'DIV' && next.offsetHeight > 0) {
+        return next;
+      }
+    }
+    return null;
+  }
+
+  function findViewedControl(root) {
+    for (const el of root.querySelectorAll('button, label')) {
+      if (clean(el.textContent) === 'Viewed') return el;
+    }
+    return null;
+  }
+
+  function countViewed(root) {
+    let n = 0;
+    for (const el of root.querySelectorAll('button, label')) {
+      if (clean(el.textContent) === 'Viewed') n += 1;
+      if (n > 1) break;
+    }
+    return n;
+  }
+
+  function findPathIn(root) {
+    // Copy-path buttons often carry the path as a value.
+    const copy = root.querySelector('clipboard-copy[value]');
+    if (copy && PATH_RE.test(clean(copy.getAttribute('value')))) return clean(copy.getAttribute('value'));
+
+    // Otherwise the deepest element whose text is exactly a file path.
+    for (const el of root.querySelectorAll('h3, h2, a, code, span')) {
+      if (el.children.length > 2) continue;
+      const text = clean(el.textContent);
+      if (PATH_RE.test(text)) return text;
+    }
+    return null;
+  }
+
+  // ---------- Injection ----------
+
+  function inject() {
+    if (!prContext()) return;
+    for (const { header, path, anchor } of findFileHeaders()) {
+      if (!isSpecPath(path)) continue;
+      if (header.querySelector(`.${BTN_CLASS}`)) continue;
+      const btn = makeButton(path);
+      anchor.parentElement?.insertBefore(btn, anchor);
+    }
+  }
+
+  function makeButton(path) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = BTN_CLASS;
+    btn.title = `Open a rendered view of ${path}`;
+    btn.innerHTML = `${ICON}<span>View rendered</span>`;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // don't collapse the file
+      openRendered(btn, path);
+    });
+    return btn;
+  }
+
+  const ICON =
+    '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">' +
+    '<path d="M8 3C4.4 3 1.7 5.6.6 7.6a.8.8 0 0 0 0 .8C1.7 10.4 4.4 13 8 13s6.3-2.6 7.4-4.6a.8.8 0 0 0 0-.8C14.3 5.6 11.6 3 8 3Zm0 8.5A3.5 3.5 0 1 1 8 4.5a3.5 3.5 0 0 1 0 7Zm0-5.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/>' +
+    '</svg>';
+
+  // ---------- Fetching and opening ----------
+
+  async function openRendered(btn, path) {
+    const ctx = prContext();
+    if (!ctx) return;
+
+    // Already rendered once: toggle between the diff and the rendered view.
+    if (btn._specpeek) {
+      toggleInline(btn);
+      return;
+    }
+    setState(btn, 'busy', 'Loading…');
+
+    try {
+      const fallbackRef = `refs/pull/${ctx.number}/head`;
+      const ref = resolveHeadRef(ctx) || fallbackRef;
+
+      let res = await fetchText(rawUrl(ctx, ref, path));
+      if (!res.ok && ref !== fallbackRef) {
+        res = await fetchText(rawUrl(ctx, fallbackRef, path));
+      }
+      if (!res.ok) throw new Error(describeFailure(res, path));
+
+      const text = res.text;
+      if (looksLikeHtml(text)) {
+        throw new Error(
+          'GitHub returned a web page instead of the file. Your GitHub SSO session has probably expired: reload the PR page and sign in again.'
+        );
+      }
+      const reply = await chrome.runtime.sendMessage({
+        type: 'specpeek:store',
+        payload: {
+          text,
+          path,
+          owner: ctx.owner,
+          repo: ctx.repo,
+          number: ctx.number,
+          ref,
+          rawUrl: res.url,
+          prUrl: `${location.origin}/${ctx.owner}/${ctx.repo}/pull/${ctx.number}`,
+          fetchedAt: Date.now(),
+        },
+      });
+      if (!reply?.ok) throw new Error(reply?.error || 'Could not open the viewer');
+
+      const body = findDiffBody(btn);
+      const panel = document.createElement('div');
+      panel.className = 'specpeek-panel';
+      const frame = document.createElement('iframe');
+      frame.className = 'specpeek-frame';
+      frame.title = `Rendered ${path}`;
+      frame.src = chrome.runtime.getURL(`viewer.html?id=${reply.id}`);
+      panel.appendChild(frame);
+
+      if (body) body.insertAdjacentElement('afterend', panel);
+      else btn.closest('div')?.parentElement?.insertAdjacentElement('afterend', panel);
+
+      btn._specpeek = { body, panel, showing: false };
+      toggleInline(btn);
+    } catch (err) {
+      console.error('[Spec Peek]', err);
+      const msg = String(err?.message || err);
+      setState(
+        btn,
+        'error',
+        'Retry render',
+        /context invalidated/i.test(msg)
+          ? 'Spec Peek was updated or reloaded. Refresh this page and try again.'
+          : msg
+      );
+    }
+  }
+
+  function toggleInline(btn) {
+    const st = btn._specpeek;
+    st.showing = !st.showing;
+    st.panel.hidden = !st.showing;
+    if (st.body) st.body.style.display = st.showing ? 'none' : '';
+    setState(btn, 'idle', st.showing ? 'View diff' : 'View rendered');
+  }
+
+  // Fetch with the session cookie sent only to github.com ('same-origin'); for
+  // private repos GitHub redirects to raw.githubusercontent.com with a token in
+  // the URL, which authorizes that host. If the page-context fetch fails (e.g.
+  // CORS on the redirect), the background worker retries with host permissions.
+  async function fetchText(url) {
+    const abs = new URL(url, location.origin).href;
+    try {
+      const res = await fetch(abs, { credentials: 'same-origin' });
+      if (res.ok) {
+        return { ok: true, status: res.status, url: res.url || abs, text: await res.text() };
+      }
+    } catch (err) {
+      // fall through to the background worker
+    }
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: 'specpeek:fetch', url: abs });
+      if (reply && typeof reply.ok === 'boolean') return reply;
+      return { ok: false, status: 0, error: 'No response from the Spec Peek background worker' };
+    } catch (err) {
+      return { ok: false, status: 0, error: String(err?.message || err) };
+    }
+  }
+
+  function describeFailure(result, path) {
+    if (result.status === 404) {
+      return `GitHub returned 404 for ${path}. For private repos this usually means GitHub doesn't see you as signed in: reload the PR page and try again.`;
+    }
+    if (result.status) return `GitHub returned ${result.status} for ${path}`;
+    return `Could not fetch ${path}: ${result.error || 'unknown error'}`;
+  }
+
+  function looksLikeHtml(text) {
+    return /^\s*<(!doctype html|html)/i.test(text || '');
+  }
+
+  // Head commit SHA, most specific source first.
+  function resolveHeadRef(ctx) {
+    // Viewing a specific commit or range: /pull/1/files/<a>..<b> or /commits/<sha>
+    const shas = ctx.rest.match(/[0-9a-f]{40}/g);
+    if (shas?.length) return shas[shas.length - 1];
+
+    // Embedded React payloads on the PR page.
+    const patterns = [/"headRefOid"\s*:\s*"([0-9a-f]{40})"/, /"headSha"\s*:\s*"([0-9a-f]{40})"/];
+    for (const s of document.querySelectorAll('script[type="application/json"]')) {
+      const txt = s.textContent || '';
+      for (const re of patterns) {
+        const m = txt.match(re);
+        if (m) return m[1];
+      }
+    }
+
+    // Classic view hidden inputs.
+    const input = document.querySelector('input[name="head_sha"], input[name="comparison_end_oid"]');
+    if (input?.value && /^[0-9a-f]{40}$/.test(input.value)) return input.value;
+
+    return null;
+  }
+
+  function rawUrl(ctx, ref, path) {
+    const encPath = path.split('/').map(encodeURIComponent).join('/');
+    return `/${ctx.owner}/${ctx.repo}/raw/${ref}/${encPath}`;
+  }
+
+  function setState(btn, state, label, title) {
+    btn.dataset.state = state;
+    btn.setAttribute('aria-busy', state === 'busy' ? 'true' : 'false');
+    btn.disabled = state === 'busy';
+    btn.querySelector('span').textContent = label;
+    if (title) btn.title = title;
+  }
+
+  // ---------- Keep up with GitHub's client-side navigation ----------
+
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      inject();
+    });
+  };
+
+  new MutationObserver((mutations) => {
+    if (mutations.some((m) => m.addedNodes.length)) schedule();
+  }).observe(document.body, { childList: true, subtree: true });
+
+  document.addEventListener('turbo:load', schedule);
+  window.addEventListener('popstate', schedule);
+  schedule();
+})();

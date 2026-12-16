@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Spec Peek",
+  "description": "Adds a \"View rendered\" button to OpenAPI files in GitHub pull requests.",
+  "version": "0.1.0",
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*", "https://raw.githubusercontent.com/*"],
+  "web_accessible_resources": [
+    { "resources": ["viewer.html"], "matches": ["https://github.com/*"] }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
