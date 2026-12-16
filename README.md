@@ -81,7 +81,8 @@ npm run build   # rebuilds viewer.html + assets/ from src/
   button stops appearing, inspect a file header and update that function.
 - **Multi-file specs.** Relative `$ref`s to other files won't resolve; only the
   single file is fetched.
-- **Size.** Session storage holds about 10 MB in total; the last 10 specs are kept.
+- **Size.** Only one spec is kept in session storage at a time; it is deleted
+  as soon as the viewer loads it and when a rendered panel is unmounted.
 
 ## Releasing
 

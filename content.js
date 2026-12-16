@@ -143,17 +143,32 @@
 
   // ---------- Fetching and opening ----------
 
+  // Only one rendered viewer exists at a time so the spec renderer's bundle,
+  // parsed model and DOM can be freed as soon as it is hidden/replaced.
+  const activeViewers = new Set();
+
+  function deleteSpec(id) {
+    if (!id) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'specpeek:delete', id }).catch(() => {});
+    } catch {
+      // extension context may be gone
+    }
+  }
+
   async function openRendered(btn, path) {
     const ctx = prContext();
     if (!ctx) return;
 
-    // Already rendered once: toggle between the diff and the rendered view.
+    // Already rendered: hide it and unmount the iframe.
     if (btn._specpeek) {
-      toggleInline(btn);
+      closeViewer(btn);
       return;
     }
+    if (btn.disabled) return;
     setState(btn, 'busy', 'Loading…');
 
+    let storeId = null;
     try {
       const fallbackRef = `refs/pull/${ctx.number}/head`;
       const ref = resolveHeadRef(ctx) || fallbackRef;
@@ -205,6 +220,15 @@
         },
       });
       if (!reply?.ok) throw new Error(reply?.error || 'Could not open the viewer');
+      storeId = reply.id;
+
+      // Header may have been replaced or navigated away while we were fetching.
+      if (!btn.isConnected || !prContext()) {
+        deleteSpec(storeId);
+        return;
+      }
+
+      unmountAll();
 
       const body = findDiffBody(btn);
       const panel = document.createElement('div');
@@ -212,15 +236,28 @@
       const frame = document.createElement('iframe');
       frame.className = 'specpeek-frame';
       frame.title = `Rendered ${path}`;
-      frame.src = chrome.runtime.getURL(`viewer.html?id=${reply.id}`);
+      frame.src = chrome.runtime.getURL(`viewer.html?id=${storeId}`);
       panel.appendChild(frame);
 
-      if (body) body.insertAdjacentElement('afterend', panel);
-      else btn.closest('div')?.parentElement?.insertAdjacentElement('afterend', panel);
+      if (body) {
+        body.insertAdjacentElement('afterend', panel);
+        body.style.display = 'none';
+      } else {
+        btn.closest('div')?.parentElement?.insertAdjacentElement('afterend', panel);
+      }
+      if (!panel.isConnected) {
+        frame.src = 'about:blank';
+        frame.remove();
+        deleteSpec(storeId);
+        throw new Error('Could not place the rendered view. Try again.');
+      }
 
-      btn._specpeek = { body, panel, showing: false };
-      toggleInline(btn);
+      const controller = { btn, body, panel, frame, storeId, path };
+      btn._specpeek = controller;
+      activeViewers.add(controller);
+      setState(btn, 'idle', 'View diff');
     } catch (err) {
+      if (storeId) deleteSpec(storeId);
       console.error('[Spec Peek]', err);
       const msg = String(err?.message || err);
       setState(
@@ -234,12 +271,42 @@
     }
   }
 
-  function toggleInline(btn) {
-    const st = btn._specpeek;
-    st.showing = !st.showing;
-    st.panel.hidden = !st.showing;
-    if (st.body) st.body.style.display = st.showing ? 'none' : '';
-    setState(btn, 'idle', st.showing ? 'View diff' : 'View rendered');
+  // Hide the rendered view, remove the iframe (which drops its JS context and
+  // renderer DOM) and delete the stored spec.
+  function closeViewer(btn) {
+    const st = btn?._specpeek;
+    if (!st) return;
+    activeViewers.delete(st);
+    try {
+      st.frame.src = 'about:blank';
+    } catch {
+      // ignore
+    }
+    st.frame.remove();
+    st.panel.remove();
+    if (st.body) st.body.style.display = '';
+    deleteSpec(st.storeId);
+    btn._specpeek = null;
+    setState(btn, 'idle', 'View rendered');
+    btn.title = `Open a rendered view of ${st.path}`;
+  }
+
+  function unmountAll() {
+    for (const st of [...activeViewers]) closeViewer(st.btn);
+  }
+
+  // Unmount viewers whose header/panel GitHub removed (SPA navigation, filter
+  // changes, etc.) or when we leave a PR page.
+  function sweep() {
+    if (!prContext()) {
+      unmountAll();
+      return;
+    }
+    for (const st of [...activeViewers]) {
+      if (!st.btn.isConnected || !st.panel.isConnected || (st.body && !st.body.isConnected)) {
+        closeViewer(st.btn);
+      }
+    }
   }
 
   // Fetch with the session cookie sent only to github.com ('same-origin'); for
@@ -355,15 +422,18 @@
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
+      sweep();
       inject();
     });
   };
 
   new MutationObserver((mutations) => {
-    if (mutations.some((m) => m.addedNodes.length)) schedule();
+    if (mutations.some((m) => m.addedNodes.length || m.removedNodes.length)) schedule();
   }).observe(document.body, { childList: true, subtree: true });
 
   document.addEventListener('turbo:load', schedule);
+  document.addEventListener('turbo:before-render', unmountAll);
   window.addEventListener('popstate', schedule);
+  window.addEventListener('pagehide', unmountAll);
   schedule();
 })();

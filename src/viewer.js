@@ -20,6 +20,14 @@ async function main() {
     return;
   }
 
+  // Free the session-storage copy as soon as it is in memory here; the iframe
+  // keeps everything it needs, and content.js also deletes it on unmount.
+  try {
+    await chrome.storage.session.remove(key);
+  } catch {
+    // ignore
+  }
+
   state.data = data;
   document.title = `${data.path.split('/').pop()} (#${data.number}) – Spec Peek`;
 
@@ -35,9 +43,22 @@ async function main() {
   }
 
   if (state.headSpec) computeDiff(data, state.headSpec);
+  state.headSpec = null;
+  data.baseText = null;
 
   renderCurrent();
 }
+
+// Drop everything when the iframe is unloaded/navigated away so the renderer's
+// DOM and parsed model can be freed immediately.
+window.addEventListener('pagehide', () => {
+  stopDecorating();
+  $('rendered')?.replaceChildren();
+  state.data = null;
+  state.headSpec = null;
+  state.diff = null;
+  state.filteredText = null;
+});
 
 function computeDiff(data, headSpec) {
   let baseSpec = null;
