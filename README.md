@@ -33,13 +33,21 @@ renderer. Click **View diff** to go back to the normal diff.
 
 ## Install
 
-1. Download the latest `spec-peek.zip` from
-   [Releases](../../releases/latest) and unzip it (or clone this repo).
-2. Open `chrome://extensions` in Chrome and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the unzipped folder (the one containing
-   `manifest.json`).
-4. Open a GitHub PR that changes an OpenAPI/Swagger file and click
+1. Go to the [latest release](https://github.com/afrzhussain/spec-peek/releases/latest).
+2. Under **Assets**, click **spec-peek.zip** to download it.
+3. Unpack the zip:
+   - **macOS / Windows:** double-click the downloaded file (or right-click and
+     choose **Extract All** on Windows) to extract it.
+   - **Terminal:** run `unzip spec-peek.zip -d spec-peek`.
+4. Open `chrome://extensions` in Chrome and turn on **Developer mode**
+   (top-right).
+5. Click **Load unpacked** and select the unpacked folder — the one containing
+   `manifest.json`, `content.js`, `viewer.html`, and `assets/`.
+6. Open a GitHub PR that changes an OpenAPI/Swagger file and click
    **View rendered** next to **Viewed**.
+
+That's it — no build step or dependencies needed to install and use the
+extension.
 
 ## Privacy and permissions
 
