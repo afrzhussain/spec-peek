@@ -9,6 +9,8 @@ renderer. Use the header tabs to switch between **Diff** (changes only),
 **Full** (the complete rendered spec), and **Raw** (the YAML/JSON source).
 Click **View diff** to go back to the normal GitHub diff.
 
+![Spec Peek demo](media/demo.gif)
+
 ## What it does
 
 - Detects OpenAPI/Swagger files (`*openapi*` / `*swagger*` with `.yaml`, `.yml`,
