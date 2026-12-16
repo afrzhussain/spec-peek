@@ -13,9 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build viewer
+        run: npm run build
       - name: Package extension
         run: |
-          zip -r spec-peek.zip \
+          cd dist
+          zip -r ../spec-peek.zip \
             manifest.json background.js content.js content.css viewer.html assets
       - name: Create release
         env:
