@@ -157,6 +157,8 @@
     try {
       const fallbackRef = `refs/pull/${ctx.number}/head`;
       const ref = resolveHeadRef(ctx) || fallbackRef;
+      const baseRef = resolveBaseRef(ctx);
+      const basePromise = baseRef ? fetchText(rawUrl(ctx, baseRef, path)) : Promise.resolve(null);
 
       let res = await fetchText(rawUrl(ctx, ref, path));
       if (!res.ok && ref !== fallbackRef) {
@@ -170,10 +172,28 @@
           'GitHub returned a web page instead of the file. Your GitHub SSO session has probably expired: reload the PR page and sign in again.'
         );
       }
+
+      // Base version of the same file, used by the viewer to show only what
+      // changed in this PR. A 404 with a known base ref means the file is new.
+      let baseText = null;
+      let baseIsNew = false;
+      let baseUnavailable = false;
+      if (baseRef) {
+        const baseRes = await basePromise;
+        if (baseRes && baseRes.ok && !looksLikeHtml(baseRes.text)) baseText = baseRes.text;
+        else if (baseRes && baseRes.status === 404) baseIsNew = true;
+        else baseUnavailable = true;
+      } else {
+        baseUnavailable = true;
+      }
+
       const reply = await chrome.runtime.sendMessage({
         type: 'specpeek:store',
         payload: {
           text,
+          baseText,
+          baseIsNew,
+          baseUnavailable,
           path,
           owner: ctx.owner,
           repo: ctx.repo,
@@ -276,6 +296,40 @@
     // Classic view hidden inputs.
     const input = document.querySelector('input[name="head_sha"], input[name="comparison_end_oid"]');
     if (input?.value && /^[0-9a-f]{40}$/.test(input.value)) return input.value;
+
+    return null;
+  }
+
+  // Base commit/ref to fetch the pre-PR version of the spec from. Returns null
+  // when it cannot be determined; the viewer then falls back to the full spec.
+  function resolveBaseRef(ctx) {
+    // Viewing a commit range: /pull/1/files/<base>..<head> or /commits/<base>..<head>
+    const shas = ctx.rest.match(/[0-9a-f]{40}/g);
+    if (shas?.length >= 2) return shas[0];
+
+    const patterns = [
+      /"baseRefOid"\s*:\s*"([0-9a-f]{40})"/,
+      /"baseOid"\s*:\s*"([0-9a-f]{40})"/,
+      /"baseSha"\s*:\s*"([0-9a-f]{40})"/,
+      /"comparison_start_oid"\s*:\s*"([0-9a-f]{40})"/,
+    ];
+    for (const s of document.querySelectorAll('script[type="application/json"]')) {
+      const txt = s.textContent || '';
+      for (const re of patterns) {
+        const m = txt.match(re);
+        if (m) return m[1];
+      }
+    }
+
+    const input = document.querySelector('input[name="base_sha"], input[name="comparison_start_oid"]');
+    if (input?.value && /^[0-9a-f]{40}$/.test(input.value)) return input.value;
+
+    // Fallback: the PR's base branch name, if the embedded payload exposes it.
+    for (const s of document.querySelectorAll('script[type="application/json"]')) {
+      const txt = s.textContent || '';
+      const m = txt.match(/"baseRefName"\s*:\s*"([^"]+)"/);
+      if (m) return `refs/heads/${m[1]}`;
+    }
 
     return null;
   }

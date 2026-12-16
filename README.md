@@ -5,6 +5,11 @@ in GitHub pull requests. Clicking it fetches the file at the PR's head commit an
 renders it inline with Kong's spec renderer, right where the diff is. Click again
 to toggle back to **View diff**.
 
+By default the rendered view is **changes-only**: it diffs the PR head against
+the base version of the file and shows just the endpoints and schemas that were
+added or updated, with small added/updated/removed icons and a summary panel
+(including removed items). A **Full spec** toggle shows everything.
+
 ## Install
 
 1. Download the latest `spec-peek.zip` from
@@ -25,22 +30,38 @@ Open any GitHub PR that touches an `openapi*.yaml`, `openapi*.json`,
    page's embedded data, or falls back to `refs/pull/<n>/head`) and fetches
    `github.com/<owner>/<repo>/raw/<ref>/<path>` with your GitHub session, so
    private repos work without a token.
+   It also fetches the base version of the file (a 404 means the file is new),
+   so the viewer can diff the two.
 3. `background.js` stores the text in `chrome.storage.session`, and the content
    script embeds `viewer.html` in an iframe right where the diff is, hiding the
    diff. The button then toggles between **View rendered** and **View diff**.
-4. The viewer renders it with the bundled Kong spec renderer, with a **Source**
-   tab as a fallback.
+4. `src/diff.js` compares operations (path + method) and component schemas,
+   builds a filtered spec containing only added/updated items plus referenced
+   `$ref` dependencies, and the viewer renders it with the bundled Kong spec
+   renderer. A **Source** tab shows the full fetched file as a fallback.
+
+## Development
+
+The extension files (`manifest.json`, `content.js`, `background.js`,
+`content.css`, `viewer.html`, `assets/`) are committed prebuilt, so installing
+needs no tooling. To change the viewer:
+
+```bash
+npm install
+npm run build   # rebuilds viewer.html + assets/ from src/
+```
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Manifest V3, `storage` permission + `github.com` and `raw.githubusercontent.com` host access |
-| `content.js` | Finds file headers, injects the button, fetches the spec, toggles the inline viewer |
+| `content.js` | Finds file headers, injects the button, fetches head + base specs, toggles the inline viewer |
 | `content.css` | Button and inline panel styles |
 | `background.js` | Fetches as fallback and stores specs in session storage |
 | `viewer.html` | Viewer page embedded in the iframe |
 | `assets/` | Prebuilt viewer bundle (including Kong's spec renderer) |
+| `src/` | Viewer source (diffing, rendering, styles); only needed when rebuilding |
 
 ## Auth
 

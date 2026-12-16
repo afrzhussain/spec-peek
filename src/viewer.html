@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spec Peek</title>
+    <link rel="stylesheet" href="./viewer.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="where">
+        <a id="pr-link" class="pr" href="#" target="_blank" rel="noopener"></a>
+        <h1 id="path" class="path"></h1>
+        <span id="ref" class="ref"></span>
+      </div>
+      <nav class="actions">
+        <div class="toggle" id="scope-toggle" role="group" aria-label="Spec scope" hidden>
+          <button id="scope-changes" aria-pressed="true" title="Show only endpoints and schemas changed in this PR">Changes</button>
+          <button id="scope-full" aria-pressed="false" title="Show the whole spec">Full spec</button>
+        </div>
+        <div class="toggle" role="tablist" aria-label="View">
+          <button id="tab-rendered" role="tab" aria-selected="true">Rendered</button>
+          <button id="tab-source" role="tab" aria-selected="false">Source</button>
+        </div>
+        <a id="blob-link" href="#" target="_blank" rel="noopener">Open on GitHub</a>
+        <a id="raw-link" href="#" target="_blank" rel="noopener">Raw</a>
+      </nav>
+    </header>
+    <main>
+      <div id="status" class="status" role="status">Loading spec…</div>
+      <section id="changes" class="changes" aria-label="Changes in this pull request" hidden></section>
+      <div id="rendered" class="pane"></div>
+      <pre id="source" class="pane source" hidden></pre>
+    </main>
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>

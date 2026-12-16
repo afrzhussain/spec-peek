@@ -1,6 +1,6 @@
 // Holds the fetched spec in session storage and opens the viewer tab.
 // Session storage is cleared when the browser closes; quota is ~10 MB.
-const MAX_KEPT = 10;
+const MAX_KEPT = 5;
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'specpeek:fetch') {

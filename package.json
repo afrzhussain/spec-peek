@@ -1,0 +1,17 @@
+{
+  "name": "spec-peek",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/postbuild.mjs",
+    "dev": "vite build --watch"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  },
+  "dependencies": {
+    "@kong/spec-renderer": "^1.120.0",
+    "yaml": "^2.6.0"
+  }
+}
