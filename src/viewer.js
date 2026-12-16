@@ -21,13 +21,10 @@ async function main() {
   }
 
   state.data = data;
-  fillHeader(data);
-  wireTabs();
-
-  $('source').textContent = data.text;
+  document.title = `${data.path.split('/').pop()} (#${data.number}) – Spec Peek`;
 
   if (!looksLikeOpenApi(data.text)) {
-    showStatus(`${data.path} has no top-level "openapi" or "swagger" key, so it may not render. The Source tab shows the file as fetched.`, true);
+    showStatus(`${data.path} has no top-level "openapi" or "swagger" key, so it may not render.`, true);
   }
 
   try {
@@ -85,6 +82,7 @@ function renderCurrent() {
     return;
   }
 
+
   if (looksLikeOpenApi(data.text)) hideStatus();
 
   try {
@@ -99,7 +97,7 @@ function renderCurrent() {
       renderCurrent();
       return;
     }
-    showStatus(`The renderer could not display this spec: ${err?.message || err}. The Source tab shows the file as fetched.`, true);
+    showStatus(`The renderer could not display this spec: ${err?.message || err}.`, true);
   }
 }
 
@@ -275,35 +273,6 @@ function decorateRoot(root, diff) {
       header.appendChild(makeMark(entry.kind, 'specpeek-header-mark'));
     }
   }
-}
-
-/* ---------- Header / tabs ---------- */
-
-function fillHeader(d) {
-  const shortRef = /^[0-9a-f]{40}$/.test(d.ref) ? d.ref.slice(0, 7) : d.ref;
-  const encPath = d.path.split('/').map(encodeURIComponent).join('/');
-
-  document.title = `${d.path.split('/').pop()} (#${d.number}) – Spec Peek`;
-  $('pr-link').textContent = `${d.owner}/${d.repo} #${d.number}`;
-  $('pr-link').href = `${d.prUrl}/files`;
-  $('path').textContent = d.path;
-  $('ref').textContent = `at ${shortRef}`;
-  $('ref').title = d.ref;
-  $('blob-link').href = `https://github.com/${d.owner}/${d.repo}/blob/${d.ref}/${encPath}`;
-  $('raw-link').href = d.rawUrl;
-}
-
-function wireTabs() {
-  const tabs = { rendered: $('tab-rendered'), source: $('tab-source') };
-  const show = (name) => {
-    for (const [k, btn] of Object.entries(tabs)) {
-      const on = k === name;
-      btn.setAttribute('aria-selected', String(on));
-      $(k).hidden = !on;
-    }
-  };
-  tabs.rendered.addEventListener('click', () => show('rendered'));
-  tabs.source.addEventListener('click', () => show('source'));
 }
 
 function looksLikeOpenApi(text) {
