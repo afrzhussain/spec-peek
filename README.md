@@ -1,6 +1,6 @@
 # Spec Peek
 
-Spec Peek is a Chrome extension (Manifest V3) for reviewing OpenAPI / Swagger
+Spec Peek is a Chrome extension for reviewing OpenAPI / Swagger
 changes in GitHub pull requests. It adds a **View rendered** button next to
 **Viewed** for spec files in a PR diff. Clicking it fetches the file at the PR's
 head commit and the base version of the same file, then renders **only the
