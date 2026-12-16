@@ -25,7 +25,7 @@ jobs:
         run: |
           cd dist
           zip -r ../spec-peek.zip \
-            manifest.json background.js content.js content.css viewer.html assets
+            manifest.json background.js content.js content.css viewer.html assets icons
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

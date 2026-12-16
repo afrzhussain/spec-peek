@@ -9,3 +9,5 @@ cpSync('dist/assets', 'assets', { recursive: true });
 for (const file of ['manifest.json', 'background.js', 'content.js', 'content.css']) {
   copyFileSync(file, `dist/${file}`);
 }
+rmSync('dist/icons', { recursive: true, force: true });
+cpSync('icons', 'dist/icons', { recursive: true });
