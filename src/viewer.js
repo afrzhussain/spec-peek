@@ -189,7 +189,7 @@ function injectStyles(root) {
     .specpeek-mark svg { width: 100%; height: 100%; display: block; }
     .specpeek-mark.added { color: #1a7f37; background: #dafbe1; border-color: #7ee787; }
     .specpeek-mark.updated { color: #9a6700; background: #fff8c5; border-color: #e3b341; }
-    .specpeek-toc-mark { margin-right: 6px; }
+    .specpeek-toc-mark { margin-right: 5px; vertical-align: -3px; }
     .specpeek-header-mark { margin-left: 2px; }
   `;
   root.appendChild(style);
@@ -240,7 +240,8 @@ function decorateRoot(root, diff) {
     }
     if (!entry) continue;
     link.dataset.specpeekDecorated = '1';
-    link.insertBefore(makeMark(entry.kind, 'specpeek-toc-mark'), link.firstChild);
+    const targetTitle = titleEl || link;
+    targetTitle.insertBefore(makeMark(entry.kind, 'specpeek-toc-mark'), targetTitle.firstChild);
   }
 
   // Operation headers in the document.
