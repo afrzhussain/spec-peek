@@ -1,8 +1,18 @@
+// Viewer iframe shown inside the GitHub PR page.
+//
+// Reads the head/base spec payload from chrome.storage.session (stored by the
+// content script), diffs the two specs, and renders one of three views:
+//   - diff: only added/updated endpoints/schemas, with change icons (default)
+//   - full: the complete rendered head spec, still with change icons
+//   - raw:  the head spec text
+// Only one <kong-spec-renderer> is mounted at a time; switching tabs or
+// unmounting clears it to keep memory usage low.
 import { renderSpec } from './renderer.js';
 import { parseSpec, diffSpecs, buildFilteredSpec, specToText } from './diff.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Parsed specs/diff text are temporary; dropped after setup or on pagehide.
 const state = {
   data: null,
   headSpec: null,
@@ -62,6 +72,9 @@ window.addEventListener('pagehide', () => {
   state.filteredText = null;
 });
 
+// Parse the base spec and compute the semantic diff. Leaves state.diff null
+// when there is no usable base (new file, base unavailable, or parse error),
+// in which case the Diff view falls back to rendering the full head spec.
 function computeDiff(data, headSpec) {
   let baseSpec = null;
   if (data.baseIsNew) {
@@ -88,6 +101,8 @@ function computeDiff(data, headSpec) {
   }
 }
 
+// Re-render the active tab. Always tears down the previous renderer first so
+// the shadow DOM, parsed model and icons are not kept around in the background.
 function renderCurrent() {
   stopDecorating();
   const data = state.data;
@@ -103,6 +118,7 @@ function renderCurrent() {
     hideStatus();
   }
 
+  // Raw view: unmount the renderer and only keep the text in the <pre>.
   if (state.mode === 'raw') {
     rendered.replaceChildren();
     rendered.hidden = true;
@@ -111,6 +127,7 @@ function renderCurrent() {
     return;
   }
 
+  // Rendered views: drop the raw text and show the renderer container.
   raw.hidden = true;
   raw.textContent = '';
   rendered.hidden = false;
@@ -143,12 +160,15 @@ function renderCurrent() {
   }
 }
 
+// Header shows only data available in the stored payload (no URLs/tokens).
 function fillHeader(d) {
   $('path').textContent = d.path || 'Spec';
   $('pr').textContent = d.number ? `PR #${d.number}` : '';
   document.title = `${String(d.path || 'Spec').split('/').pop()} (#${d.number}) – Spec Peek`;
 }
 
+// Wire the Diff / Full / Raw tabs. Switching tabs re-renders and updates
+// aria-selected for accessibility.
 function wireTabs() {
   const tabs = { diff: $('tab-diff'), full: $('tab-full'), raw: $('tab-raw') };
   for (const [mode, btn] of Object.entries(tabs)) {
@@ -181,13 +201,19 @@ function stopDecorating() {
   }
 }
 
+// The renderer mounts asynchronously and lazy-renders sections as they scroll
+// into view, so keep a MutationObserver on its shadow root. Decoration is
+// idempotent (marked via data-specpeek-decorated) and debounced to 60ms.
+// `decorateCleanup` tears down timers/observer when re-rendering or unmounting.
 function decorateWhenReady(el, diff) {
-  const pending = new Map();
+  // Nothing to mark if every change was a removal (removed items aren't in head).
+  let hasVisibleChanges = false;
   for (const entry of [...diff.operations, ...diff.schemas]) {
     if (entry.kind === 'removed') continue;
-    pending.set(entry.key, entry);
+    hasVisibleChanges = true;
+    break;
   }
-  if (!pending.size) return;
+  if (!hasVisibleChanges) return;
 
   let stopped = false;
   let rootTimer = null;
@@ -235,6 +261,8 @@ function decorateWhenReady(el, diff) {
   };
 }
 
+// Renderer lives in a shadow root, so viewer.css cannot style our change
+// icons. Inject a small stylesheet into that shadow root once per render.
 function injectStyles(root) {
   if (root.querySelector('style[data-specpeek-style]')) return;
   const style = document.createElement('style');
@@ -276,6 +304,9 @@ function makeMark(kind, extraClass = '') {
   return span;
 }
 
+// Add added/updated icons to matching TOC links, operation headers and schema
+// headers. Matching is by method+path for operations and exact title for
+// schemas; removed entries are skipped because they don't exist in head.
 function decorateRoot(root, diff) {
   const opsByMethodPath = new Map();
   for (const entry of diff.operations) {

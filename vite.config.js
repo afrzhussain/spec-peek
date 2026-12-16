@@ -1,10 +1,13 @@
 import { defineConfig } from 'vite';
 
-// Builds the viewer page from src/ and copies the output assets to the repo
-// root, where the loadable extension lives. The extension itself needs no
-// build to install (Load unpacked from this folder or the release zip).
+// Builds the viewer page (src/viewer.html) and its bundle into dist/.
+// scripts/postbuild.mjs then copies the generated viewer.html + assets/ to the
+// repo root and completes dist/ as an unpacked extension. Generated files are
+// gitignored; run `npm run build` after cloning and before loading the extension.
 export default defineConfig({
   root: 'src',
+  // Relative asset URLs so the built viewer works when loaded from the
+  // extension root or from dist/.
   base: './',
   publicDir: false,
   build: {

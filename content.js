@@ -15,12 +15,14 @@
     return /\.(ya?ml|json)$/i.test(base) && /(openapi|swagger)/i.test(base);
   }
 
+  // Parses the current URL into PR owner/repo/number. Returns null outside a PR.
   function prContext() {
     const m = location.pathname.match(PR_RE);
     if (!m) return null;
     return { owner: m[1], repo: m[2], number: m[3], tab: m[4] || '', rest: m[5] || '' };
   }
 
+  // Strip invisible bidi/formatting marks GitHub sometimes embeds in labels.
   const clean = (s) => (s || '').replace(BIDI_MARKS, '').trim();
 
   // ---------- Finding file headers ----------
@@ -112,6 +114,8 @@
 
   // ---------- Injection ----------
 
+  // Insert a "View rendered" button before "Viewed" on every spec file header
+  // that doesn't already have one. Safe to call repeatedly.
   function inject() {
     if (!prContext()) return;
     for (const { header, path, anchor } of findFileHeaders()) {
@@ -147,6 +151,7 @@
   // parsed model and DOM can be freed as soon as it is hidden/replaced.
   const activeViewers = new Set();
 
+  // Ask the background worker to remove the spec from session storage.
   function deleteSpec(id) {
     if (!id) return;
     try {
@@ -156,6 +161,8 @@
     }
   }
 
+  // Button click handler: resolve refs, fetch head + base specs, store them for
+  // the viewer iframe, then mount the iframe and hide the GitHub diff.
   async function openRendered(btn, path) {
     const ctx = prContext();
     if (!ctx) return;
@@ -170,6 +177,7 @@
 
     let storeId = null;
     try {
+      // Start fetching the base spec in parallel with the head spec.
       const fallbackRef = `refs/pull/${ctx.number}/head`;
       const ref = resolveHeadRef(ctx) || fallbackRef;
       const baseRef = resolveBaseRef(ctx);
@@ -202,6 +210,7 @@
         baseUnavailable = true;
       }
 
+      // Only the text and display metadata are stored; URLs are not persisted.
       const reply = await chrome.runtime.sendMessage({
         type: 'specpeek:store',
         payload: {
@@ -222,6 +231,7 @@
         return;
       }
 
+      // Keep only one live viewer: close any currently mounted one first.
       unmountAll();
 
       const body = findDiffBody(btn);
@@ -233,6 +243,9 @@
       frame.src = chrome.runtime.getURL(`viewer.html?id=${storeId}`);
       panel.appendChild(frame);
 
+      // Mount the iframe right after the diff body and hide the diff so the
+      // viewer takes its place. If no diff body is found, fall back to placing
+      // it after the header wrapper.
       if (body) {
         body.insertAdjacentElement('afterend', panel);
         body.style.display = 'none';
@@ -240,6 +253,7 @@
         btn.closest('div')?.parentElement?.insertAdjacentElement('afterend', panel);
       }
       if (!panel.isConnected) {
+        // GitHub replaced the DOM while we were inserting; abort cleanly.
         frame.src = 'about:blank';
         frame.remove();
         deleteSpec(storeId);
@@ -285,6 +299,7 @@
     btn.title = `Open a rendered view of ${st.path}`;
   }
 
+  // Close every mounted viewer (used before opening a new one and on navigation).
   function unmountAll() {
     for (const st of [...activeViewers]) closeViewer(st.btn);
   }
@@ -395,12 +410,15 @@
     return null;
   }
 
+  // Build github.com/<owner>/<repo>/raw/<ref>/<path>, encoding each path
+  // segment (but not the "/" separators) so special characters stay valid.
   function rawUrl(ctx, ref, path) {
     const encPath = path.split('/').map(encodeURIComponent).join('/');
     const encRef = ref.split('/').map(encodeURIComponent).join('/');
     return `/${encodeURIComponent(ctx.owner)}/${encodeURIComponent(ctx.repo)}/raw/${encRef}/${encPath}`;
   }
 
+  // Update button label/disabled/busy state; optional title overrides tooltip.
   function setState(btn, state, label, title) {
     btn.dataset.state = state;
     btn.setAttribute('aria-busy', state === 'busy' ? 'true' : 'false');
@@ -411,6 +429,8 @@
 
   // ---------- Keep up with GitHub's client-side navigation ----------
 
+  // Batch DOM rescans into one per animation frame (GitHub mutates the DOM a
+  // lot); each pass unmounts stale viewers and injects missing buttons.
   let scheduled = false;
   const schedule = () => {
     if (scheduled) return;
@@ -422,6 +442,7 @@
     });
   };
 
+  // Watch for diff headers being added/removed by GitHub's React/turbo views.
   new MutationObserver((mutations) => {
     if (mutations.some((m) => m.addedNodes.length || m.removedNodes.length)) schedule();
   }).observe(document.body, { childList: true, subtree: true });

@@ -1,6 +1,12 @@
+// Spec diffing + filtering for the viewer.
+// Compares the PR's base and head specs semantically (operations and schemas,
+// ignoring YAML key order/formatting) and builds a filtered spec containing
+// only added/updated items plus everything they reference via $ref.
 import { parse, stringify } from 'yaml';
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+// Non-path top-level fields copied into the filtered spec. `paths` and
+// `components`/`definitions` are rebuilt separately from the diff.
 const TOP_LEVEL_KEYS = [
   'openapi',
   'swagger',
@@ -14,8 +20,12 @@ const TOP_LEVEL_KEYS = [
   'externalDocs',
 ];
 
+// Deep copy via JSON so YAML-parsed values can be safely mutated/filtered
+// without touching the parsed head spec.
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
+// Stable serialization with sorted object keys, so two structurally equal
+// values compare equal regardless of YAML key order.
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -29,6 +39,8 @@ function canonical(value) {
 
 const same = (a, b) => canonical(a) === canonical(b);
 
+// JSON.parse is faster for .json specs; anything else (or invalid JSON) goes
+// through the YAML parser, which handles both YAML and JSON.
 export function parseSpec(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
   const trimmed = text.trim();
@@ -42,10 +54,12 @@ export function parseSpec(text) {
   return parse(text);
 }
 
+// OAS3 stores schemas under components.schemas; Swagger 2 under definitions.
 function schemaMap(spec) {
   return spec?.components?.schemas || spec?.definitions || {};
 }
 
+// `key` uniquely identifies an operation for the viewer's pending/decoration maps.
 function operationEntry(kind, method, path, op) {
   return {
     kind,
@@ -64,7 +78,6 @@ function operationEntry(kind, method, path, op) {
  * and component schemas; returns added / updated / removed entries.
  */
 export function diffSpecs(base, head) {
-  const baseIsEmpty = !base;
   const basePaths = base?.paths || {};
   const headPaths = head?.paths || {};
   const operations = [];
@@ -76,6 +89,9 @@ export function diffSpecs(base, head) {
     const baseMethods = new Set(HTTP_METHODS.filter((m) => baseItem?.[m]));
     const headMethods = new Set(HTTP_METHODS.filter((m) => headItem?.[m]));
 
+    // Path-level fields (parameters, summary, description, servers) live next
+    // to the method keys. If any changed, every method on this path is marked
+    // updated, not just methods whose own definition changed.
     let sharedChanged = false;
     if (baseItem && headItem) {
       const strip = (item) => {
@@ -98,6 +114,7 @@ export function diffSpecs(base, head) {
     }
   }
 
+  // Compare schemas by name; any structural change counts as "updated".
   const baseSchemas = schemaMap(base);
   const headSchemas = schemaMap(head);
   const schemas = [];
@@ -120,11 +137,8 @@ export function diffSpecs(base, head) {
     }
   }
 
-  // A brand-new file has no base spec: everything is "added".
-  if (baseIsEmpty) {
-    // basePaths/baseSchemas are empty so the logic above already marks
-    // everything in head as added.
-  }
+  // For a brand-new file base is null (baseIsEmpty), so basePaths/baseSchemas
+  // are empty and every head item above is already marked "added".
 
   const counts = {
     added: 0,
@@ -143,10 +157,12 @@ export function diffSpecs(base, head) {
   };
 }
 
+// JSON Pointer escaping: ~1 = "/", ~0 = "~" (must decode ~1 before ~0).
 function decodePointerPart(part) {
   return part.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
+// Look up a component section in either OAS3 or Swagger 2 layout.
 function componentSource(spec, section) {
   if (!spec) return {};
   if (spec.components?.[section]) return spec.components[section];
@@ -169,6 +185,7 @@ export function buildFilteredSpec(head, diff) {
     if (head[key] !== undefined) out[key] = clone(head[key]);
   }
 
+  // path -> Set(methods) that should be kept in the filtered spec.
   const selectedMethods = new Map();
   for (const entry of diff.operations) {
     if (entry.kind === 'removed') continue;
@@ -176,6 +193,8 @@ export function buildFilteredSpec(head, diff) {
     selectedMethods.get(entry.path).add(entry.method);
   }
 
+  // Keep only selected methods, but preserve path-level fields (parameters,
+  // summary, servers, etc.) the renderer needs.
   out.paths = {};
   for (const [path, item] of Object.entries(head.paths || {})) {
     const methods = selectedMethods.get(path);
@@ -190,13 +209,17 @@ export function buildFilteredSpec(head, diff) {
     out.paths[path] = next;
   }
 
-  const selected = new Map(); // section -> Map(name -> cloned item)
+  // Transitive closure of referenced components: `selected` maps
+  // section -> Map(name -> cloned item); `queue` holds clones still to scan.
+  const selected = new Map();
   const queue = [];
   const sectionOf = (name) => {
     if (!selected.has(name)) selected.set(name, new Map());
     return selected.get(name);
   };
 
+  // Add a component to the filtered spec if it exists in head; ignores
+  // missing names and already-included ones (also prevents $ref cycles).
   const includeComponent = (section, rawName) => {
     const name = decodePointerPart(rawName);
     const map = sectionOf(section);
@@ -208,6 +231,8 @@ export function buildFilteredSpec(head, diff) {
     queue.push(value);
   };
 
+  // Walk a value and include every locally referenced component. External or
+  // relative-file $refs are intentionally ignored.
   const scan = (value) => {
     if (Array.isArray(value)) {
       for (const v of value) scan(v);
@@ -228,6 +253,7 @@ export function buildFilteredSpec(head, diff) {
           continue;
         }
       } else if (key === 'security' && Array.isArray(child)) {
+        // Security requirements reference schemes by name, not via $ref.
         const schemeSection = head.components?.securitySchemes ? 'securitySchemes' : 'securityDefinitions';
         for (const requirement of child) {
           if (requirement && typeof requirement === 'object') {
@@ -250,6 +276,7 @@ export function buildFilteredSpec(head, diff) {
   scan(out.paths);
   while (queue.length) scan(queue.shift());
 
+  // Write collected components back in the same layout as the head spec.
   const isSwagger2 = Boolean(head.swagger);
   if (!isSwagger2) {
     const components = {};
@@ -270,6 +297,8 @@ export function buildFilteredSpec(head, diff) {
   return out;
 }
 
+// Serialize back to YAML for the renderer. lineWidth: 0 disables line wrapping
+// so long $refs/descriptions aren't broken across lines.
 export function specToText(spec) {
   return stringify(spec, { lineWidth: 0 });
 }
