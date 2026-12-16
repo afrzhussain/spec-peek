@@ -5,7 +5,9 @@ changes in GitHub pull requests. It adds a **View rendered** button next to
 **Viewed** for spec files in a PR diff. Clicking it fetches the file at the PR's
 head commit and the base version of the same file, then renders **only the
 endpoints and schemas that were added or updated** inline with Kong's spec
-renderer. Click **View diff** to go back to the normal diff.
+renderer. Use the header tabs to switch between **Diff** (changes only),
+**Full** (the complete rendered spec), and **Raw** (the YAML/JSON source).
+Click **View diff** to go back to the normal GitHub diff.
 
 ## What it does
 

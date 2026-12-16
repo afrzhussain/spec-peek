@@ -8,6 +8,8 @@ const state = {
   headSpec: null,
   diff: null,
   filteredText: null,
+  mode: 'diff',
+  invalidOpenApi: false,
 };
 
 async function main() {
@@ -29,11 +31,9 @@ async function main() {
   }
 
   state.data = data;
-  document.title = `${String(data.path || 'Spec').split('/').pop()} (#${data.number}) – Spec Peek`;
-
-  if (!looksLikeOpenApi(data.text)) {
-    showStatus(`${data.path} has no top-level "openapi" or "swagger" key, so it may not render.`, true);
-  }
+  state.invalidOpenApi = !looksLikeOpenApi(data.text);
+  fillHeader(data);
+  wireTabs();
 
   try {
     state.headSpec = parseSpec(data.text);
@@ -54,6 +54,8 @@ async function main() {
 window.addEventListener('pagehide', () => {
   stopDecorating();
   $('rendered')?.replaceChildren();
+  const raw = $('raw');
+  if (raw) raw.textContent = '';
   state.data = null;
   state.headSpec = null;
   state.diff = null;
@@ -90,28 +92,47 @@ function renderCurrent() {
   stopDecorating();
   const data = state.data;
   const diff = state.diff;
+  const rendered = $('rendered');
+  const raw = $('raw');
 
-  if (diff && !diff.hasChanges) {
-    $('rendered').replaceChildren();
+  if (!data) return;
+
+  if (state.invalidOpenApi) {
+    showStatus(`${data.path} has no top-level "openapi" or "swagger" key, so it may not render.`, true);
+  } else {
+    hideStatus();
+  }
+
+  if (state.mode === 'raw') {
+    rendered.replaceChildren();
+    rendered.hidden = true;
+    raw.textContent = data.text;
+    raw.hidden = false;
+    return;
+  }
+
+  raw.hidden = true;
+  raw.textContent = '';
+  rendered.hidden = false;
+
+  if (state.mode === 'diff' && diff && !diff.hasChanges) {
+    rendered.replaceChildren();
     showStatus('No endpoint or schema changes in this pull request.');
     return;
   }
 
-  const text = diff && state.filteredText ? state.filteredText : data.text;
+  const text = state.mode === 'diff' && diff && state.filteredText ? state.filteredText : data.text;
   if (!text) {
     showStatus('This spec is no longer available. Go back to the pull request and click "View rendered" again.', true);
     return;
   }
 
-
-  if (looksLikeOpenApi(data.text)) hideStatus();
-
   try {
-    const el = renderSpec($('rendered'), text);
+    const el = renderSpec(rendered, text);
     if (diff) decorateWhenReady(el, diff);
   } catch (err) {
     console.error('[Spec Peek]', err);
-    if (diff && state.filteredText) {
+    if (state.mode === 'diff' && diff && state.filteredText) {
       // Filtering produced something the renderer rejected: fall back to full.
       state.diff = null;
       state.filteredText = null;
@@ -119,6 +140,26 @@ function renderCurrent() {
       return;
     }
     showStatus(`The renderer could not display this spec: ${err?.message || err}.`, true);
+  }
+}
+
+function fillHeader(d) {
+  $('path').textContent = d.path || 'Spec';
+  $('pr').textContent = d.number ? `PR #${d.number}` : '';
+  document.title = `${String(d.path || 'Spec').split('/').pop()} (#${d.number}) – Spec Peek`;
+}
+
+function wireTabs() {
+  const tabs = { diff: $('tab-diff'), full: $('tab-full'), raw: $('tab-raw') };
+  for (const [mode, btn] of Object.entries(tabs)) {
+    btn.addEventListener('click', () => {
+      if (state.mode === mode) return;
+      state.mode = mode;
+      for (const [m, b] of Object.entries(tabs)) {
+        b.setAttribute('aria-selected', String(m === mode));
+      }
+      renderCurrent();
+    });
   }
 }
 
