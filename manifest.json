@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Spec Peek",
-  "description": "Adds a \"View rendered\" button to OpenAPI files in GitHub pull requests.",
-  "version": "0.1.0",
+  "description": "Renders OpenAPI/Swagger changes from GitHub pull requests inline, showing only added or updated endpoints and schemas.",
+  "version": "0.2.0",
   "permissions": ["storage"],
   "host_permissions": ["https://github.com/*", "https://raw.githubusercontent.com/*"],
   "web_accessible_resources": [

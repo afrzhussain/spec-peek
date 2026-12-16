@@ -29,7 +29,7 @@ async function main() {
   }
 
   state.data = data;
-  document.title = `${data.path.split('/').pop()} (#${data.number}) – Spec Peek`;
+  document.title = `${String(data.path || 'Spec').split('/').pop()} (#${data.number}) – Spec Peek`;
 
   if (!looksLikeOpenApi(data.text)) {
     showStatus(`${data.path} has no top-level "openapi" or "swagger" key, so it may not render.`, true);
@@ -155,10 +155,15 @@ function decorateWhenReady(el, diff) {
 
   const run = () => {
     if (stopped) return;
-    const root = el.shadowRoot;
-    if (!root) return;
-    injectStyles(root);
-    decorateRoot(root, diff);
+    try {
+      const root = el.shadowRoot;
+      if (!root) return;
+      injectStyles(root);
+      decorateRoot(root, diff);
+    } catch (err) {
+      console.warn('[Spec Peek] Could not decorate rendered spec:', err);
+      stopDecorating();
+    }
   };
   const schedule = () => {
     if (stopped || decorateTimer) return;
@@ -313,4 +318,13 @@ function hideStatus() {
   $('status').hidden = true;
 }
 
-main();
+main().catch((err) => {
+  console.error('[Spec Peek]', err);
+  const msg = String(err?.message || err);
+  showStatus(
+    /context invalidated/i.test(msg)
+      ? 'Spec Peek was updated or reloaded. Refresh the PR page and try again.'
+      : `Could not open this spec: ${msg}`,
+    true
+  );
+});

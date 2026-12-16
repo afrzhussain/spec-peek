@@ -6,41 +6,60 @@ const SPEC_PREFIX = 'spec:';
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'specpeek:fetch') {
     (async () => {
-      let origin;
+      let url;
       try {
-        origin = new URL(msg.url).origin;
+        url = new URL(msg.url);
       } catch {
         throw new Error('Invalid URL');
       }
-      if (origin !== 'https://github.com') throw new Error('Only https://github.com URLs can be fetched');
-      const res = await fetch(msg.url, { credentials: 'include' });
-      sendResponse({ ok: res.ok, status: res.status, url: res.url, text: await res.text() });
-    })().catch((err) => sendResponse({ ok: false, status: 0, error: String(err?.message || err) }));
+      // Only plain https://github.com URLs (no other host, port or userinfo).
+      if (url.origin !== 'https://github.com' || url.username || url.password) {
+        throw new Error('Only https://github.com URLs can be fetched');
+      }
+      const res = await fetch(url.href, { credentials: 'include' });
+      sendResponse({ ok: res.ok, status: res.status, text: res.ok ? await res.text() : '' });
+    })().catch((err) => sendResponse({ ok: false, status: 0, error: errorMessage(err) }));
     return true;
   }
 
   if (msg?.type === 'specpeek:store') {
     (async () => {
+      if (!msg.payload || typeof msg.payload.text !== 'string') {
+        throw new Error('Nothing to store');
+      }
       const id = crypto.randomUUID();
       await clearSpecs();
       await chrome.storage.session.set({ [`${SPEC_PREFIX}${id}`]: { ...msg.payload, id } });
       sendResponse({ ok: true, id });
-    })().catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
+    })().catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true; // keep the channel open for the async response
   }
 
   if (msg?.type === 'specpeek:delete') {
     (async () => {
-      if (typeof msg.id === 'string' && msg.id) {
+      if (isUuid(msg.id)) {
         await chrome.storage.session.remove(`${SPEC_PREFIX}${msg.id}`);
       }
       sendResponse({ ok: true });
-    })().catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
+    })().catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true;
   }
 
   return false;
 });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value) {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+function errorMessage(err) {
+  const msg = String(err?.message || err || 'Unknown error');
+  if (/quota|QUOTA_BYTES/i.test(msg)) return 'This spec is too large for extension storage.';
+  if (/context invalidated/i.test(msg)) return 'Spec Peek was updated or reloaded. Refresh the page and try again.';
+  return msg;
+}
 
 async function clearSpecs() {
   const all = await chrome.storage.session.get(null);

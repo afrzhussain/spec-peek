@@ -210,13 +210,7 @@
           baseIsNew,
           baseUnavailable,
           path,
-          owner: ctx.owner,
-          repo: ctx.repo,
           number: ctx.number,
-          ref,
-          rawUrl: res.url,
-          prUrl: `${location.origin}/${ctx.owner}/${ctx.repo}/pull/${ctx.number}`,
-          fetchedAt: Date.now(),
         },
       });
       if (!reply?.ok) throw new Error(reply?.error || 'Could not open the viewer');
@@ -318,7 +312,7 @@
     try {
       const res = await fetch(abs, { credentials: 'same-origin' });
       if (res.ok) {
-        return { ok: true, status: res.status, url: res.url || abs, text: await res.text() };
+        return { ok: true, status: res.status, text: await res.text() };
       }
     } catch (err) {
       // fall through to the background worker
@@ -403,7 +397,8 @@
 
   function rawUrl(ctx, ref, path) {
     const encPath = path.split('/').map(encodeURIComponent).join('/');
-    return `/${ctx.owner}/${ctx.repo}/raw/${ref}/${encPath}`;
+    const encRef = ref.split('/').map(encodeURIComponent).join('/');
+    return `/${encodeURIComponent(ctx.owner)}/${encodeURIComponent(ctx.repo)}/raw/${encRef}/${encPath}`;
   }
 
   function setState(btn, state, label, title) {
