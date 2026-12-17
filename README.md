@@ -10,9 +10,9 @@ places:
 - **VS Code extension** — live side-by-side preview while you edit a spec,
   with a diff against git `HEAD`.
 
-![Spec Peek demo](media/demo.gif)
-
 ## Chrome extension
+
+![Chrome extension demo](media/chrome-demo.gif)
 
 The Chrome extension adds a **View rendered** button next to **Viewed** for
 spec files in a GitHub PR diff. Clicking it fetches the file at the PR's head
@@ -65,6 +65,8 @@ That's it — no build step or dependencies needed to install and use the
 extension.
 
 ## VS Code extension
+
+![VS Code extension demo](media/vscode-demo.gif)
 
 The repo also includes a VS Code extension in [`vscode/`](vscode/) for
 previewing a spec while you edit it. **Spec Peek: Open Preview** opens a live
