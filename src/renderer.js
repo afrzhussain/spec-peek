@@ -8,7 +8,8 @@ let registered = false;
 // Mounts a fresh <kong-spec-renderer> in `container` and returns it.
 // replaceChildren() removes any previous renderer instance, freeing its shadow
 // DOM and parsed document (the viewer keeps only one rendered view alive).
-export function renderSpec(container, specText) {
+// Optional `attrs` are applied before mounting (e.g. navigation-type="hash").
+export function renderSpec(container, specText, attrs = {}) {
   // The custom element only needs to be registered once per page.
   if (!registered) {
     registerKongSpecRenderer();
@@ -16,6 +17,9 @@ export function renderSpec(container, specText) {
   }
   const el = document.createElement('kong-spec-renderer');
   el.setAttribute('spec', specText);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value !== undefined && value !== null) el.setAttribute(name, String(value));
+  }
   container.replaceChildren(el);
   return el;
 }

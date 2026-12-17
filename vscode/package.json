@@ -1,0 +1,68 @@
+{
+  "name": "spec-peek-vscode",
+  "displayName": "Spec Peek",
+  "description": "Live OpenAPI/Swagger preview and diff while editing in VS Code, rendered with Kong's spec renderer.",
+  "version": "0.1.0",
+  "publisher": "afrzhussain",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages",
+    "Visualization"
+  ],
+  "keywords": [
+    "openapi",
+    "swagger",
+    "api",
+    "spec",
+    "preview",
+    "diff"
+  ],
+  "icon": "icon.png",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:yaml",
+    "onLanguage:json",
+    "onLanguage:jsonc",
+    "onCommand:specPeek.openPreview"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "specPeek.openPreview",
+        "title": "Open Preview",
+        "category": "Spec Peek",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "specPeek.openPreview",
+          "when": "specPeek.isSpec",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Spec Peek",
+      "properties": {
+        "specPeek.preview.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Refresh the preview automatically as you edit the spec. When off, the preview refreshes on save."
+        },
+        "specPeek.preview.debounceMs": {
+          "type": "number",
+          "default": 400,
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "Milliseconds to wait after the last edit before refreshing the preview."
+        }
+      }
+    }
+  }
+}

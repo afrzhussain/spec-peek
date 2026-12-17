@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "vite build && node scripts/postbuild.mjs",
-    "dev": "vite build --watch"
+    "dev": "vite build --watch",
+    "build:vscode": "vite build --config vscode/vite.config.js",
+    "dev:vscode": "vite build --config vscode/vite.config.js --watch"
   },
   "devDependencies": {
     "vite": "^5.4.0"
