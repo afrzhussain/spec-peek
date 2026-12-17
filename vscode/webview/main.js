@@ -16,7 +16,18 @@ import { decorateWhenReady } from '../../src/decorate.js';
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 const $ = (id) => document.getElementById(id);
 const MODES = ['full', 'diff', 'raw'];
-const TAB_IDS = { full: 'tab-full', diff: 'tab-diff', raw: 'tab-raw' };
+
+// Header controls can be moved into the renderer's narrow-screen header inside
+// its shadow root, so keep direct references rather than re-querying by id.
+const barEl = document.querySelector('.bar');
+const whereEl = barEl?.querySelector('.where');
+const toggleEl = barEl?.querySelector('.toggle');
+const pathEl = $('path');
+const tabButtons = {
+  full: $('tab-full'),
+  diff: $('tab-diff'),
+  raw: $('tab-raw'),
+};
 
 const state = {
   payload: null, // latest update from the extension host
@@ -43,6 +54,150 @@ function stopDecorating() {
     state.scrollCleanup();
     state.scrollCleanup = null;
   }
+}
+
+// Narrow-screen layout: the renderer hides its sidebar below 1024px and shows
+// a sticky "Menu" header inside its shadow root. Move our path + Full/Diff/Raw
+// tabs into that header so there is only one header instead of stacking ours
+// above it. Raw view has no renderer header, so our bar stays there.
+const NARROW_BREAKPOINT = 1023;
+let headerSyncTimer = null;
+let headerSyncAttempts = 0;
+
+// These rules apply to controls that live inside the renderer's shadow root,
+// where the page stylesheet cannot reach them. They mirror the .bar controls.
+const MERGED_HEADER_CSS = `
+  .spec-renderer-small-screen-header {
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .spec-renderer-small-screen-header > .where {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .spec-renderer-small-screen-header > .where .path {
+    margin: 0;
+    font: 600 12px/1.4 var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spec-renderer-small-screen-header > .toggle {
+    display: inline-flex;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .spec-renderer-small-screen-header .toggle button {
+    font: inherit;
+    padding: 3px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .spec-renderer-small-screen-header .toggle button + button {
+    border-left: 1px solid var(--line);
+  }
+  .spec-renderer-small-screen-header .toggle button:hover {
+    background: var(--vscode-list-hoverBackground, rgba(127, 127, 127, 0.12));
+  }
+  .spec-renderer-small-screen-header .toggle button[aria-selected="true"] {
+    background: var(--bg);
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .spec-renderer-small-screen-header .toggle button:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+`;
+
+function injectHeaderStyles(root) {
+  if (root.querySelector('style[data-specpeek-vsc-header]')) return;
+  const style = document.createElement('style');
+  style.setAttribute('data-specpeek-vsc-header', '');
+  style.textContent = MERGED_HEADER_CSS;
+  root.appendChild(style);
+}
+
+function cancelHeaderSync() {
+  if (headerSyncTimer) {
+    window.clearTimeout(headerSyncTimer);
+    headerSyncTimer = null;
+  }
+  headerSyncAttempts = 0;
+}
+
+function setBarMerged(merged) {
+  if (!barEl) return;
+  if (barEl.classList.contains('merged') === merged) return;
+  barEl.classList.toggle('merged', merged);
+  if (merged) {
+    document.documentElement.style.setProperty('--specpeek-topbar-height', '0px');
+  } else {
+    const height = barEl.getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--specpeek-topbar-height', `${height}px`);
+  }
+}
+
+// Put the controls back into our header. Must run before the renderer element
+// is replaced/destroyed, or our controls would be removed with its shadow DOM.
+function restoreHeaderControls() {
+  cancelHeaderSync();
+  if (!barEl || !whereEl || !toggleEl) return;
+  if (whereEl.parentNode !== barEl || toggleEl.parentNode !== barEl) {
+    barEl.append(whereEl, toggleEl);
+  }
+  setBarMerged(false);
+}
+
+function moveHeaderControls(header) {
+  if (whereEl.parentNode !== header) header.appendChild(whereEl);
+  if (toggleEl.parentNode !== header) header.appendChild(toggleEl);
+  setBarMerged(true);
+}
+
+function scheduleHeaderSync() {
+  if (headerSyncTimer || headerSyncAttempts >= 80) return;
+  headerSyncAttempts += 1;
+  headerSyncTimer = window.setTimeout(() => {
+    headerSyncTimer = null;
+    syncHeaderLayout();
+  }, 50);
+}
+
+function syncHeaderLayout() {
+  if (!barEl || !whereEl || !toggleEl) return;
+  const rendered = $('rendered');
+  if (!rendered || rendered.hidden) {
+    restoreHeaderControls();
+    return;
+  }
+  const el = rendered.querySelector('kong-spec-renderer');
+  if (!el) {
+    restoreHeaderControls();
+    return;
+  }
+  const narrow = rendered.clientWidth > 0 && rendered.clientWidth <= NARROW_BREAKPOINT;
+  if (!narrow) {
+    restoreHeaderControls();
+    return;
+  }
+  const root = el.shadowRoot;
+  const header = root?.querySelector('.spec-renderer-small-screen-header');
+  if (!root || !header) {
+    // The renderer mounts asynchronously; keep our header until it's ready.
+    if (barEl.classList.contains('merged')) restoreHeaderControls();
+    scheduleHeaderSync();
+    return;
+  }
+  headerSyncAttempts = 0;
+  injectHeaderStyles(root);
+  moveHeaderControls(header);
 }
 
 // Parse the spec and compute the diff against git HEAD. The webview does the
@@ -158,6 +313,7 @@ function renderCurrent({ preserve = false } = {}) {
 
   // Raw view always shows the latest buffer, even while it is invalid.
   if (state.mode === 'raw') {
+    restoreHeaderControls();
     stopDecorating();
     rendered.replaceChildren();
     rendered.hidden = true;
@@ -234,6 +390,7 @@ function renderView(text, diff, preserve) {
     preserve && state.renderedMode === state.mode && state.renderedText ? captureView(rendered) : null;
 
   stopDecorating();
+  restoreHeaderControls();
   let el;
   try {
     // navigation-type=hash + control-address-bar=false keeps the webview URL
@@ -251,6 +408,7 @@ function renderView(text, diff, preserve) {
   state.renderedMode = state.mode;
   state.renderedText = text;
   if (diff) state.decorateCleanup = decorateWhenReady(el, diff);
+  syncHeaderLayout();
 
   if (preserve && prev && (prev.scroll > 0 || (prev.activeHref && prev.activeHref !== '#/'))) {
     state.scrollCleanup = restoreView(el, prev);
@@ -361,6 +519,7 @@ function restoreView(el, { scroll, activeHref }) {
 }
 
 function clearRendered(rendered) {
+  restoreHeaderControls();
   stopDecorating();
   rendered.replaceChildren();
   state.renderedMode = null;
@@ -369,21 +528,21 @@ function clearRendered(rendered) {
 
 function fillHeader(d) {
   const label = d.path || d.fileName || 'Spec';
-  $('path').textContent = label;
+  pathEl.textContent = label;
   document.title = `${String(label).split('/').pop()} – Spec Peek`;
 }
 
 function syncTabs() {
-  for (const [mode, id] of Object.entries(TAB_IDS)) {
-    $(id).setAttribute('aria-selected', String(mode === state.mode));
+  for (const [mode, button] of Object.entries(tabButtons)) {
+    button?.setAttribute('aria-selected', String(mode === state.mode));
   }
 }
 
 // Wire the Full / Diff / Raw tabs. Switching tabs re-renders and updates
 // aria-selected for accessibility.
 function wireTabs() {
-  for (const [mode, id] of Object.entries(TAB_IDS)) {
-    $(id).addEventListener('click', () => {
+  for (const [mode, button] of Object.entries(tabButtons)) {
+    button?.addEventListener('click', () => {
       if (state.mode === mode) return;
       state.mode = mode;
       vscode?.setState?.({ ...(vscode.getState?.() || {}), mode });
@@ -417,6 +576,7 @@ window.addEventListener('message', (event) => {
 
 // Drop the renderer and observers when the webview is unloaded.
 window.addEventListener('pagehide', () => {
+  restoreHeaderControls();
   stopDecorating();
   $('rendered')?.replaceChildren();
   const raw = $('raw');
@@ -425,6 +585,14 @@ window.addEventListener('pagehide', () => {
   state.documentKey = null;
   state.lastValid = null;
 });
+
+// Re-evaluate the narrow-screen header merge whenever the preview width
+// changes (e.g. resizing the editor split or the VS Code window).
+if (typeof ResizeObserver === 'function') {
+  const renderedEl = $('rendered');
+  if (renderedEl) new ResizeObserver(() => syncHeaderLayout()).observe(renderedEl);
+}
+window.addEventListener('resize', () => syncHeaderLayout());
 
 wireTabs();
 syncTabs();

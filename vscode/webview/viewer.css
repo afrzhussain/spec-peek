@@ -67,6 +67,8 @@ body {
   background: var(--bar);
   border-bottom: 1px solid var(--line);
 }
+/* Narrow-screen mode moves the controls into the renderer's own Menu header. */
+.bar.merged { display: none; }
 .where { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .path {
   margin: 0;
