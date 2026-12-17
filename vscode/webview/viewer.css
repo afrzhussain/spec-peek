@@ -45,7 +45,9 @@ body.vscode-high-contrast {
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+/* Reset padding too: VS Code injects a default body { padding: 0 20px } into
+   every webview, which leaves a 20px gutter around our header and preview. */
+html, body { margin: 0; padding: 0; height: 100%; }
 body {
   display: flex;
   flex-direction: column;
