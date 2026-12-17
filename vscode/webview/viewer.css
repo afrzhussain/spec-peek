@@ -1,6 +1,17 @@
 /* Webview chrome styled with VS Code theme variables so the preview follows
    the active light/dark/high-contrast theme. The Kong renderer lives in a
-   shadow root and inherits its base tokens from :root below. */
+   shadow root and inherits its base tokens from :root below.
+
+   The web component's styles only live in its shadow root, but some renderer
+   UI (the narrow-screen TOC slideout, dropdowns/popovers) is teleported to
+   document.body. Load the renderer stylesheet in the page too so those
+   light-DOM descendants get styled. */
+@import '@kong/spec-renderer/dist/style.css';
+
+/* Keep the renderer's mobile TOC slideout above our sticky header bar. */
+.slideout .slideout-backdrop { z-index: 2000 !important; }
+.slideout .slideout-container { z-index: 2001 !important; }
+
 :root {
   --bg: var(--vscode-editor-background, #ffffff);
   --bar: var(--vscode-sideBar-background, #f6f8fa);
@@ -46,7 +57,7 @@ body {
 .bar {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 1100;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
