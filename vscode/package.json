@@ -5,6 +5,16 @@
   "version": "0.1.0",
   "publisher": "afrzhussain",
   "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://github.com/afrzhussain/spec-peek#readme",
+  "bugs": {
+    "url": "https://github.com/afrzhussain/spec-peek/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/afrzhussain/spec-peek.git",
+    "directory": "vscode"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -21,7 +31,6 @@
     "preview",
     "diff"
   ],
-  "icon": "icon.png",
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:yaml",

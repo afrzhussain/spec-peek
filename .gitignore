@@ -1,5 +1,6 @@
 .DS_Store
 *.zip
+*.vsix
 node_modules/
 dist/
 

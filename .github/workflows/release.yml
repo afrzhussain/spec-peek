@@ -21,15 +21,24 @@ jobs:
         run: npm ci
       - name: Build viewer
         run: npm run build
-      - name: Package extension
+      - name: Build VS Code webview
+        run: npm run build:vscode
+      - name: Package Chrome extension
         run: |
           cd dist
           zip -r ../spec-peek.zip \
             manifest.json background.js content.js content.css viewer.html assets icons
+      - name: Package VS Code extension
+        run: |
+          cd vscode
+          npx --yes @vscode/vsce@4.1.1 package --no-dependencies \
+            -o ../spec-peek-vscode.vsix
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" spec-peek.zip \
+          gh release create "${{ github.ref_name }}" \
+            spec-peek.zip \
+            spec-peek-vscode.vsix \
             --title "Spec Peek ${{ github.ref_name }}" \
             --generate-notes

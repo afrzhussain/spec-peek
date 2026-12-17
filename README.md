@@ -1,17 +1,28 @@
 # Spec Peek
 
-Spec Peek is a Chrome extension for reviewing OpenAPI / Swagger
-changes in GitHub pull requests. It adds a **View rendered** button next to
-**Viewed** for spec files in a PR diff. Clicking it fetches the file at the PR's
-head commit and the base version of the same file, then renders **only the
-endpoints and schemas that were added or updated** inline with Kong's spec
-renderer. Use the header tabs to switch between **Diff** (changes only),
-**Full** (the complete rendered spec), and **Raw** (the YAML/JSON source).
-Click **View diff** to go back to the normal GitHub diff.
+<img src="icons/icon128.png" alt="Spec Peek icon" width="72" align="right" />
+
+Spec Peek renders OpenAPI / Swagger specs with Kong's spec renderer in two
+places:
+
+- **Chrome extension** — review spec changes in GitHub pull requests inline,
+  showing only the endpoints and schemas that changed.
+- **VS Code extension** — live side-by-side preview while you edit a spec,
+  with a diff against git `HEAD`.
 
 ![Spec Peek demo](media/demo.gif)
 
-## What it does
+## Chrome extension
+
+The Chrome extension adds a **View rendered** button next to **Viewed** for
+spec files in a GitHub PR diff. Clicking it fetches the file at the PR's head
+commit and the base version of the same file, then renders **only the endpoints
+and schemas that were added or updated** inline. Use the header tabs to switch
+between **Diff** (changes only), **Full** (the complete rendered spec), and
+**Raw** (the YAML/JSON source). Click **View diff** to go back to the normal
+GitHub diff.
+
+### What it does
 
 - Detects OpenAPI/Swagger files (`*openapi*` / `*swagger*` with `.yaml`, `.yml`,
   or `.json`) in GitHub PR file headers.
@@ -26,7 +37,7 @@ Click **View diff** to go back to the normal GitHub diff.
 - Falls back to rendering the full spec when the base version cannot be fetched
   or parsed, or when the file is new.
 
-## What it enables
+### What it enables
 
 - Reviewing API changes in a PR at a glance without reading YAML diffs.
 - Seeing the effect of a spec change as rendered documentation, restricted to
@@ -35,7 +46,7 @@ Click **View diff** to go back to the normal GitHub diff.
 - No backend, no accounts, and no build step for users: install the release zip
   and load it unpacked in Chrome.
 
-## Install
+### Install
 
 1. Go to the [latest release](https://github.com/afrzhussain/spec-peek/releases/latest).
 2. Under **Assets**, click **spec-peek.zip** to download it.
@@ -58,22 +69,31 @@ extension.
 The repo also includes a VS Code extension in [`vscode/`](vscode/) for
 previewing a spec while you edit it. **Spec Peek: Open Preview** opens a live
 side-by-side panel with **Full**, **Diff** (changes since git `HEAD`) and
-**Raw** tabs. Try It stays enabled, and invalid edits keep the last valid
-preview on screen until the spec parses again.
+**Raw** tabs. The preview updates as you type, preserves scroll position and
+the active TOC item, and uses your VS Code theme. Try It stays enabled, and
+invalid edits keep the last valid preview on screen with a warning until the
+spec parses again.
 
-The extension is not published yet, so run it from source:
+Diff compares the current editor buffer with git `HEAD` and marks added or
+updated endpoints and schemas with `+` or pencil icons. New or untracked files
+are treated as all added, and files outside a git repo show the full spec.
+Specs are currently limited to a single file. Try It requests are sent from
+the webview, so the API server must allow CORS for responses to be readable.
 
-1. Run `npm install` (once) and `npm run build:vscode`.
-2. Open this repo in VS Code and press **F5** (select **Run Spec Peek VS Code
-   Extension**).
-3. In the Extension Development Host window, open an OpenAPI/Swagger `.yaml`,
-   `.yml`, or `.json` file and click the preview button in the editor title
-   bar, or run **Spec Peek: Open Preview** from the Command Palette.
+### Install
 
-Diff compares the current editor buffer with git `HEAD`; new or untracked
-files are treated as all added, and files outside a git repo show the full
-spec. Try It requests are sent from the webview, so the API server must allow
-CORS for responses to be readable.
+The latest release includes both extension downloads:
+
+1. Go to the [latest release](https://github.com/afrzhussain/spec-peek/releases/latest)
+   and download **spec-peek-vscode.vsix** from **Assets**.
+2. In VS Code, open **Extensions**, click the **`…`** menu, and choose
+   **Install from VSIX…**. Select `spec-peek-vscode.vsix`.
+3. Reload VS Code if prompted, open an OpenAPI/Swagger `.yaml`, `.yml`, or
+   `.json` file, and click the preview icon in the editor title bar or run
+   **Spec Peek: Open Preview** from the Command Palette.
+
+See [`vscode/README.md`](vscode/README.md) for settings, source-run steps, and
+packaging details.
 
 ## Privacy and permissions
 
@@ -90,6 +110,10 @@ CORS for responses to be readable.
   cookie. The background fetch fallback only accepts `https://github.com` URLs.
 - **No remote code.** Everything, including Kong's spec renderer, is bundled in
   `assets/`; Manifest V3's default CSP applies.
+- **VS Code extension** — no telemetry or background network requests. The
+  renderer is bundled in the extension; diff mode reads `HEAD` from your local
+  git repository, and network traffic only comes from Try It requests you
+  initiate.
 
 ## Contributing
 
@@ -121,11 +145,20 @@ don't require a rebuild.
 2. Click **Load unpacked** and select the repo root (or `dist/` after a build).
 3. For changes to `src/`, rebuild, click the reload icon on the extension, and
    refresh the GitHub PR tab.
+4. For the VS Code extension, open the repo in VS Code and press **F5** to
+   launch the Extension Development Host (see
+   [`vscode/README.md`](vscode/README.md)).
+
+### Release
+
+Pushing a `v*` tag runs the release workflow, which builds both extensions and
+attaches `spec-peek.zip` (Chrome) and `spec-peek-vscode.vsix` (VS Code) to the
+GitHub release.
 
 ### Opening a PR
 
 1. Create a branch from `main` and commit your source changes. Generated files
-   (`viewer.html`, `assets/`, `dist/`, `vscode/media/`) don't need to be
-   committed — the build scripts regenerate them.
+   (`viewer.html`, `assets/`, `dist/`, `vscode/media/`, `*.vsix`) don't need to
+   be committed — the build scripts regenerate them.
 2. Push to your fork and open a pull request describing what changed and how
    you tested it.

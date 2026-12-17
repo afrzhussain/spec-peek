@@ -1,0 +1,4 @@
+.vscodeignore
+webview/**
+vite.config.js
+*.vsix

@@ -1,14 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2f81f7"/>
-      <stop offset="1" stop-color="#0b4fbe"/>
+      <stop offset="0" stop-color="#4294ff"/>
+      <stop offset="1" stop-color="#0a46a8"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8f2ff"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1a66e0"/>
+      <stop offset="1" stop-color="#3f93ff"/>
+    </linearGradient>
+    <linearGradient id="plus" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3fd694"/>
+      <stop offset="1" stop-color="#128f57"/>
     </linearGradient>
   </defs>
   <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <path d="M43 24h29l17 17v55a8 8 0 0 1-8 8H43a8 8 0 0 1-8-8V32a8 8 0 0 1 8-8Z" fill="#ffffff"/>
-  <path d="M72 24v12a5 5 0 0 0 5 5h12Z" fill="#b9d7ff"/>
-  <rect x="47" y="55" width="32" height="7" rx="3.5" fill="#1f6feb"/>
-  <rect x="47" y="69" width="22" height="7" rx="3.5" fill="#79b8ff"/>
-  <rect x="47" y="83" width="27" height="7" rx="3.5" fill="#79b8ff"/>
+  <rect width="128" height="128" rx="28" fill="url(#shine)"/>
+  <rect x="33" y="25" width="58" height="85" rx="10" fill="#04205a" opacity="0.28"/>
+  <path d="M42 21h33l16 16v60a9 9 0 0 1-9 9H42a9 9 0 0 1-9-9V30a9 9 0 0 1 9-9Z" fill="url(#paper)"/>
+  <path d="M75 21v11a5 5 0 0 0 5 5h11Z" fill="#b4d4ff"/>
+  <path d="M75 21l16 16" stroke="#8fc0ff" stroke-width="1.5" opacity="0.6"/>
+  <rect x="45" y="54" width="34" height="7" rx="3.5" fill="url(#line)"/>
+  <rect x="45" y="68" width="24" height="7" rx="3.5" fill="#7cb9ff"/>
+  <rect x="45" y="82" width="29" height="7" rx="3.5" fill="#7cb9ff"/>
+  <circle cx="97" cy="97" r="17" fill="#ffffff"/>
+  <circle cx="97" cy="97" r="13.5" fill="url(#plus)"/>
+  <rect x="89.5" y="94.5" width="15" height="5" rx="2.5" fill="#ffffff"/>
+  <rect x="94.5" y="89.5" width="5" height="15" rx="2.5" fill="#ffffff"/>
 </svg>
